@@ -25,6 +25,7 @@ mustty is an unhurried place to write by hand, one word at a time, inside the te
 - Positioning the terminal's hardware cursor—rather than drawing a fake one—keeps IME candidate windows attached to the character you are typing.
 - The terminal window title follows the document title (or its file name) as you type, with a leading `*` while there are unsaved changes.
 - `Ctrl+F` finds text as you type and highlights every match; `Ctrl+N` / `Ctrl+B` step to the next / previous one, and `Esc` takes you back to where you were. Lowercase queries ignore case.
+- `Ctrl+E` shows the document rendered, with headings, links, lists, quotes, highlighted code and tables laid out on the same page, and takes you back to the same spot.
 - Typewriter mode (`Ctrl+T`), Focus mode (`Ctrl+O`), optional vim keys, optional mouse support, OSC 52 clipboard over SSH, and an English / Simplified Chinese UI.
 
 ## Install

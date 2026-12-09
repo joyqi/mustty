@@ -71,6 +71,7 @@
           <li><a href="#keys">Default keys</a></li>
           <li><a href="#vim">Vim keys</a></li>
           <li><a href="#find">Find</a></li>
+          <li><a href="#preview">Preview</a></li>
           <li><a href="#settings">Settings</a></li>
           <li><a href="#writing">Writing</a></li>
           <li><a href="#clipboard">Clipboard and SSH</a></li>
@@ -176,6 +177,10 @@ irm https://github.com/joyqi/mustty/releases/latest/download/mustty-installer.ps
 <tr>
 <td>Typewriter mode / focus mode</td>
 <td><code>Ctrl+T</code> / <code>Ctrl+O</code></td>
+</tr>
+<tr>
+<td>Preview</td>
+<td><code>Ctrl+E</code></td>
 </tr>
 <tr>
 <td>Settings panel / keys panel</td>
@@ -295,6 +300,10 @@ irm https://github.com/joyqi/mustty/releases/latest/download/mustty-installer.ps
 <p>Press <code>Ctrl+F</code> (or <code>/</code> in vim Normal mode) to open <code>Find: </code> in the status bar. Matches update as you type and the view jumps to the first match at or after the cursor, wrapping to the top. Every match is yellow and underlined, with the current match reversed; the right side shows the count (such as <code>3/12</code>) or <code>No matches</code>.</p>
 <p>In the find bar, <code>Enter</code> keeps the cursor on the match and closes (doing nothing when there is no match). <code>Esc</code> or <code>Ctrl+F</code> closes and restores your previous cursor, selection and scroll position. <code>Ctrl+N</code> and <code>Ctrl+B</code> step through matches without closing.</p>
 <p>After closing, <code>Ctrl+N</code> and <code>Ctrl+B</code> (vim <code>n</code> and <code>N</code>) repeat the last accepted query, wrapping at both ends, and show <code>Match 3/12</code> or <code>No matches: &lt;query&gt;</code>. Search is literal text only (no regex) with smart case: an all-lowercase query ignores case, while any capital letter makes it exact. Find searches the body only, never the title, matches do not span lines, and there is no replace.</p>
+<h2 id="preview">Preview</h2>
+<p>See the document as it reads, then go back to writing.</p>
+<p>Press <code>Ctrl+E</code> (in any vim mode too) to replace the page with the rendered document, starting where you were reading. Headings are bold, with a blank row before each first- and second-level heading; emphasis, strikethrough and inline code are styled; links are underlined (in <code>link_color</code>) without their addresses; quotes and nested lists hang under their text; code blocks keep their highlighting and are cut, not wrapped, at the page edge; thematic breaks are a line; tables have a bold header, a line under it and two spaces between columns, and their cells wrap when the table is wider than the page. Front matter shows as it does in the editor, dimmed. The title stays in the title row.</p>
+<p>Scroll with <code>↑</code>/<code>↓</code>, <code>j</code>/<code>k</code>, <code>PgUp</code>/<code>PgDn</code>, <code>Home</code>/<code>End</code> or the mouse wheel; the status bar shows how far down you are. <code>Ctrl+E</code> or <code>Esc</code> goes back, with the cursor, selection, scroll position and undo history as you left them. The preview is read only: it does not show images (only <code>[image: alt]</code>), footnotes, HTML (shown as written, dimmed) or math, and it has no find, link opening, selection or side-by-side view.</p>
 <h2 id="settings">Settings</h2>
 <p>Adjust options live in the settings panel or persistently in <code>~/.mustty.toml</code>.</p>
 <p>Press <code>Ctrl+P</code> to open the settings panel. Move with <code>↑</code>/<code>↓</code> or <code>Tab</code>/<code>Shift+Tab</code>, and adjust with <code>←</code>/<code>→</code> (<code>PgUp</code>/<code>PgDn</code> step numbers by 10, <code>Space</code> flips toggles). Changes preview live, but are not saved until you press <code>Enter</code>; <code>Esc</code> or <code>Ctrl+P</code> rolls them back.</p>
