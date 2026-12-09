@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-09
+
 ### Added
 
 - Front matter: a YAML (`---`) or TOML (`+++`) block at the very top of a file is shown dimmed, fences included, with no Markdown styling inside it. It is recognised as Jekyll, Hugo, Pandoc and GitHub do: the first line is exactly `---` or `+++`, the next line is not blank, and a closing `---` or `...` (`+++` for TOML) follows; without a closing line the opening `---` is a thematic break as before. The block stays ordinary text: find searches it, long values wrap, and breaking a fence turns it back into Markdown at once. `Ctrl+D`, list continuation and `Tab` indenting do nothing inside it, and `rule_lines` never draws its fences as lines. mustty does not parse or check the block's contents.
