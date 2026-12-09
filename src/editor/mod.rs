@@ -61,31 +61,38 @@ pub struct Editor {
     register: Option<Register>,
     /// Body word count, updated incrementally in `replace` from the affected lines (words never span lines, so the per-line sum is the total)
     body_words: usize,
+    /// The front matter's share of `body_words`, recounted when an edit reaches the block (it is small)
+    front_words: usize,
 }
 
 impl Editor {
     pub fn new(doc: Document, wrap_width: u16, tab_width: u16) -> Self {
         let saved_revision = doc.revision();
         let body_words = count_words(&doc.body().to_string());
+        let front_words = words_in(doc.body(), 0..doc.front());
         let mut highlight = HighlightCache::default();
         highlight.set_front(doc.front());
+        // The writing starts under the front matter; the view still opens at the top
+        let mut cursor = Cursor::default();
+        cursor.set(doc.title_at());
         Self {
             doc,
             wrap: WrapCache::new(wrap_width, tab_width),
             highlight,
-            cursor: Cursor::default(),
+            cursor,
             title_cursor: 0,
             focus: Focus::Body,
             history: History::default(),
             saved_revision,
             register: None,
             body_words,
+            front_words,
         }
     }
 
-    /// Word count of title + body.
+    /// Word count of title + body, without the front matter.
     pub fn word_count(&self) -> usize {
-        count_words(self.doc.title_text()) + self.body_words
+        count_words(self.doc.title_text()) + self.body_words - self.front_words
     }
 
     pub fn doc(&self) -> &Document {
@@ -652,16 +659,18 @@ impl Editor {
         let first = rope.char_to_line(range.start);
         let lines = first..rope.char_to_line(range.end) + 1;
         let before = rope.len_lines();
-        let words = |rope: &Rope, lines: Range<usize>| -> usize {
-            lines.map(|l| count_words(&line_text(rope, l))).sum()
-        };
-        let old_words = words(rope, lines.clone());
+        let old_front = self.doc.front();
+        let old_words = words_in(rope, lines.clone());
         self.doc.replace(range, text);
         let rope = self.doc.body();
         let after = rope.len_lines();
         let inserted = after as isize - before as isize;
         let new_end = first + (lines.len() as isize + inserted) as usize;
-        self.body_words = self.body_words + words(rope, first..new_end) - old_words;
+        self.body_words = self.body_words + words_in(rope, first..new_end) - old_words;
+        // An edit below the block can neither change it nor create one
+        if first < old_front.max(self.doc.front()) {
+            self.front_words = words_in(rope, 0..self.doc.front());
+        }
         self.wrap.invalidate(lines.clone(), inserted);
         self.highlight.set_front(self.doc.front());
         let rescanned = self.highlight.invalidate(rope, lines.clone(), inserted);
@@ -676,6 +685,11 @@ impl Editor {
             "HighlightCache is out of sync with the body"
         );
     }
+}
+
+/// Words in logical lines `lines` of `rope`.
+fn words_in(rope: &Rope, lines: Range<usize>) -> usize {
+    lines.map(|l| count_words(&line_text(rope, l))).sum()
 }
 
 #[cfg(test)]
@@ -902,6 +916,48 @@ mod tests {
         let mut ed = editor("---\nk: v\n---\n\n正文\n");
         run(&mut ed, &[mv(Motion::DocStart), mv(Motion::Up), ins("T")]);
         assert_eq!(ed.doc().serialize(), "---\nk: v\n---\n\n# T\n\n正文\n");
+    }
+
+    /// The word count leaves the block out, and follows it as a fence is broken and restored
+    #[test]
+    fn word_count_leaves_out_front_matter() {
+        let mut ed = editor("---\ntitle: one two\n---\n\n# T\n\nthree four\n");
+        assert_eq!(ed.word_count(), 3);
+        ed.cursor.set(ed.doc().body().line_to_char(2) + 3);
+        run(&mut ed, &[Action::DeleteBack]);
+        // `---` → `--`: the block is gone, its words count
+        assert_eq!(ed.word_count(), 6);
+        run(&mut ed, &[ins("-")]);
+        assert_eq!(ed.word_count(), 3);
+        run(&mut ed, &[Action::Undo, Action::Undo]);
+        assert_eq!(ed.word_count(), 3);
+        // Words typed inside the block are not counted; below it they are
+        ed.cursor.set(ed.doc().body().line_to_char(1));
+        run(&mut ed, &[ins("x"), ins(" ")]);
+        assert_eq!(ed.word_count(), 3);
+        run(&mut ed, &[mv(Motion::DocEnd), ins("y")]);
+        assert_eq!(ed.word_count(), 4);
+    }
+
+    /// A document opens with the cursor under the block and its blank lines, at the top otherwise
+    #[test]
+    fn cursor_opens_under_front_matter() {
+        let cases = [
+            ("---\nk: v\n---\n\n\n正文\n", "正文\n"),
+            ("---\nk: v\n---\n\n# T\n\n正文", "正文"),
+            ("---\nk: v\n---\n正文", "正文"),
+            ("---\nk: v\n---\n", ""),
+            ("---\nk: v\n---", ""),
+            ("---\n\nk: v\n---\n", "---\n\nk: v\n---\n"),
+            ("# T\n\n正文", "正文"),
+        ];
+        for (raw, after) in cases {
+            let ed = editor(raw);
+            let rope = ed.doc().body();
+            let head = ed.cursor.head;
+            assert_eq!(rope.slice(head..).to_string(), after, "{raw:?}");
+            assert_eq!(ed.focus, Focus::Body);
+        }
     }
 
     #[test]
@@ -1401,7 +1457,8 @@ mod tests {
                 prop_assert!(hl.is_consistent(rope));
                 prop_assert_eq!(doc.front(), front_matter_lines(rope.lines().map(std::borrow::Cow::from)));
                 prop_assert!(caret.head <= rope.len_chars());
-                let full = count_words(doc.title_text()) + count_words(&rope.to_string());
+                let front = words_in(rope, 0..doc.front());
+                let full = count_words(doc.title_text()) + count_words(&rope.to_string()) - front;
                 prop_assert_eq!(words, full);
                 prop_assert!(caret.anchor.is_none_or(|a| a <= rope.len_chars()));
             }

@@ -1187,3 +1187,17 @@ fn front_matter_long_value_wraps() {
     let frame = front_frame(&Default::default(), &raw, 80, &[]);
     insta::assert_snapshot!(frame);
 }
+
+/// Opening a file puts the cursor under the block and its blank lines, with the view still at
+/// the top: the opening fence is the first body row
+#[test]
+fn front_matter_opens_under_the_block() {
+    let b = draw_with(&Default::default(), FRONT, 60, 22, &[], false);
+    let frame = format!("{b}");
+    assert!(frame.lines().nth(4).unwrap().contains("---"), "{frame}");
+    assert_eq!(
+        b.clone().get_cursor_position().unwrap(),
+        Position::new(2, 12)
+    );
+    insta::assert_snapshot!(snapshot(b));
+}

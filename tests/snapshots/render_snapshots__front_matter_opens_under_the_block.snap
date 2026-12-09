@@ -1,0 +1,28 @@
+---
+source: tests/render_snapshots.rs
+expression: snapshot(b)
+---
+"                                                            "
+"                                                            "
+"                           notes                            "
+"                                                            "
+"  ---                                                       "
+"  title: 春日 *不是强调*                                    " Hidden by multi-width symbols: [(10, " "), (12, " "), (16, " "), (18, " "), (20, " "), (22, " ")]
+"  tags:                                                     "
+"  - a                                                       "
+"  - [x] b                                                   "
+"  link: https://x.io                                        "
+"  ---                                                       "
+"                                                            "
+"  正文 *强调* 与 [链接](https://y.io)                       " Hidden by multi-width symbols: [(3, " "), (5, " "), (9, " "), (11, " "), (15, " "), (19, " "), (21, " ")]
+"                                                            "
+"  ---                                                       "
+"                                                            "
+"  后文                                                      " Hidden by multi-width symbols: [(3, " "), (5, " ")]
+"                                                            "
+"                                                            "
+"  notes.md                                     11 字 · 9:1  " Hidden by multi-width symbols: [(51, " ")]
+"                                                            "
+"                                                            "
+
+cursor: Position { x: 2, y: 12 } visible: true

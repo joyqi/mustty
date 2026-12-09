@@ -10,7 +10,7 @@ expression: frame
  8: "that keeps going a long value that keeps going" DIM
  9: "---" DIM
 11: "    正 文" NONE
-19: "notes.md" DIM | "41 字" DIM | " · 1:1" DIM
+19: "notes.md" DIM | "2 字" DIM | " · 1:1" DIM
 
 "                                                                                "
 "                                                                                "
@@ -31,7 +31,7 @@ expression: frame
 "                                                                                "
 "                                                                                "
 "                                                                                "
-"    notes.md                                                     41 字 · 1:1    " Hidden by multi-width symbols: [(69, " ")]
+"    notes.md                                                      2 字 · 1:1    " Hidden by multi-width symbols: [(69, " ")]
 "                                                                                "
 "                                                                                "
 

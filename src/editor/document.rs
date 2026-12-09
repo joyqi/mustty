@@ -193,6 +193,13 @@ impl Document {
         self.front
     }
 
+    /// The char index in the body where the title belongs and the writing starts: after the front
+    /// matter and the empty lines under it, or 0 without front matter.
+    pub fn title_at(&self) -> usize {
+        self.body
+            .byte_to_char(title_at(&self.body.to_string(), self.front))
+    }
+
     pub fn title_text(&self) -> &str {
         match &self.title {
             TitleField::Bound { text, .. } => text,

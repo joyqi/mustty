@@ -449,6 +449,10 @@ cursor = &quot;bar&quot;
 <td>Syntax markers stay visible but dimmed while headings, emphasis, code, links, lists and quotes are styled in place. Plain <code>http://</code>, <code>https://</code> and <code>www.</code> URLs are underlined like link text. Fenced blocks naming one of 30 languages (such as <code>```rust</code>) are highlighted when <code>code_highlight</code> is on; see the <a href="https://github.com/joyqi/mustty/blob/main/CHANGELOG.md">changelog</a> for the list and aliases.</td>
 </tr>
 <tr>
+<td>Front matter</td>
+<td>A block at the very top of the file is front matter when its first line is exactly <code>---</code> (YAML) or <code>+++</code> (TOML), the next line is not blank, and a closing <code>---</code> or <code>...</code> (<code>+++</code> for TOML) follows. It is shown dimmed with no Markdown styling, wraps like any line, is searchable with <code>Ctrl+F</code> and left out of the word count; list keys and <code>Ctrl+D</code> do nothing inside it. The first <code># </code> heading after it is the document title and is saved back in the same place. mustty does not parse or check the YAML or TOML, and JSON front matter is not recognised. Without a closing line, an opening <code>---</code> is an ordinary thematic break.</td>
+</tr>
+<tr>
 <td>Wrapping and CJK</td>
 <td>Soft wrapping uses Unicode UAX #14 break opportunities, so mixed English and CJK wrap without closing punctuation starting a line; trailing spaces hang and overlong words are force-broken. Using the real terminal cursor keeps IME candidate windows at the insertion point.</td>
 </tr>
