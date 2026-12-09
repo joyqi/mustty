@@ -634,7 +634,7 @@ impl Builder {
         self.push_row(fit(spans_of(&chars, &styles), avail), line);
     }
 
-    /// Bold header, a rule under it, two spaces between columns, no vertical borders. When the
+    /// Bold header, a rule between rows, two spaces between columns, no vertical borders. When the
     /// table is wider than the measure, the widest columns give way and their cells wrap.
     fn table_rows(&mut self, t: Table) {
         let columns = t
@@ -697,7 +697,7 @@ impl Builder {
                 }
                 self.push_row(spans, *line);
             }
-            if r + 1 == t.head {
+            if r + 1 < t.rows.len() {
                 let rule = Span::styled("─".repeat(total as usize), self.token(Token::Rule));
                 self.push_row(vec![rule], line + 1);
             }
@@ -783,6 +783,21 @@ mod tests {
                 "   五六七八",
                 "   九十"
             ]
+        );
+    }
+
+    #[test]
+    fn a_rule_runs_between_rows() {
+        let src = "| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n";
+        let rows = layout(src, 12, &Config::default());
+        let text: Vec<String> = rows.iter().map(Row::text).collect();
+        assert_eq!(text, ["a  b", "────", "1  2", "────", "3  4"]);
+        let lines: Vec<usize> = rows.iter().map(|r| r.line).collect();
+        assert_eq!(lines, [0, 1, 2, 3, 3]);
+        let head_only = layout("| a | b |\n|---|---|\n", 12, &Config::default());
+        assert_eq!(
+            head_only.iter().map(Row::text).collect::<Vec<_>>(),
+            ["a  b"]
         );
     }
 

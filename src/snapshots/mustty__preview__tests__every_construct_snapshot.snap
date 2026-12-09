@@ -1,6 +1,5 @@
 ---
 source: src/preview.rs
-assertion_line: 774
 expression: show(&rows)
 ---
   0│⟨D:---⟩
@@ -50,6 +49,7 @@ expression: show(&rows)
  42│⟨B:Name⟩                                 ⟨B:说明⟩  ⟨B:Right⟩
  43│⟨D:────────────────────────────────────────────────⟩
  44│a                                    中文      1
+ 45│⟨D:────────────────────────────────────────────────⟩
  45│a long cell text that has to wrap     x       22
  45│onto more rows
  45│
