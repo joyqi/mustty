@@ -1,7 +1,7 @@
 //! Task boxes (`Ctrl+D`). On a task item the box is checked or unchecked; a list item without a
 //! box gets one; any other line becomes an unchecked task item. Lines in fenced code or a quote
 //! are left alone, like the scanner, which does not count a box there as a task, and so are
-//! headings and thematic breaks, which are not text a task could hold.
+//! headings, thematic breaks and front matter, which are not text a task could hold.
 
 use super::{Change, Ctx, Splice};
 use crate::action::Action;
@@ -60,7 +60,7 @@ pub fn intent(action: &Action, cx: &mut Ctx) -> Option<Change> {
     })
 }
 
-/// Fenced code, a quote, a heading or a thematic break
+/// Fenced code, a quote, a heading, a thematic break or front matter
 fn is_left_alone(cx: &mut Ctx, line: usize) -> bool {
     cx.marks.ranges(cx.rope, line).iter().any(|r| {
         matches!(
@@ -70,6 +70,7 @@ fn is_left_alone(cx: &mut Ctx, line: usize) -> bool {
                 | Token::QuoteMark
                 | Token::HeadingMark
                 | Token::Rule
+                | Token::FrontMatter
         )
     })
 }

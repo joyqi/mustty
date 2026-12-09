@@ -1110,3 +1110,80 @@ fn ctrl_d_turns_a_plain_line_into_a_task() {
     );
     insta::assert_snapshot!(format!("{}\n{}", styled(&b), snapshot(b.clone())));
 }
+
+// ---- front matter ----
+
+const FRONT: &str = "---\ntitle: 春日 *不是强调*\ntags:\n- a\n- [x] b\nlink: https://x.io\n---\n\n正文 *强调* 与 [链接](https://y.io)\n\n---\n\n后文\n";
+
+/// A frame of `FRONT` with `config`, `ctrl+home` first so the cursor starts on the opening fence
+fn front_frame(config: &mustty::config::Config, raw: &str, w: u16, events: &[Event]) -> String {
+    let home = Event::Key(KeyEvent::new(KeyCode::Home, KeyModifiers::CONTROL));
+    let events: Vec<Event> = std::iter::once(home)
+        .chain(events.iter().cloned())
+        .collect();
+    let b = draw_with(config, raw, w, 22, &events, false);
+    format!("{}\n{}", styled(&b), snapshot(b.clone()))
+}
+
+/// Every line of the block is dim, fences included, with no Markdown inside; the text after it
+/// is Markdown again
+#[test]
+fn front_matter_plain() {
+    insta::assert_snapshot!(front_frame(&Default::default(), FRONT, 60, &[]));
+}
+
+/// With rule_lines, the thematic break below the block is a line; the fences, the closing one
+/// away from the cursor, keep their characters
+#[test]
+fn front_matter_rule_lines() {
+    let config = mustty::config::Config {
+        rule_lines: true,
+        ..Default::default()
+    };
+    let frame = front_frame(&config, FRONT, 60, &[]);
+    assert_eq!(frame.matches("\"---\" DIM").count(), 2, "{frame}");
+    assert!(frame.contains(&"─".repeat(56)), "{frame}");
+    insta::assert_snapshot!(frame);
+}
+
+/// Focus mode: the block stays dim with the cursor inside it, and the body paragraph is dimmed
+#[test]
+fn front_matter_focus_mode() {
+    let config = mustty::config::Config {
+        focus_mode: true,
+        ..Default::default()
+    };
+    insta::assert_snapshot!(front_frame(&config, FRONT, 60, &[key(KeyCode::Down)]));
+}
+
+/// A selection inside the block is reversed over the dim text
+#[test]
+fn front_matter_selection() {
+    let shift = |code| Event::Key(KeyEvent::new(code, KeyModifiers::SHIFT));
+    let events = [
+        key(KeyCode::Down),
+        shift(KeyCode::Down),
+        shift(KeyCode::Right),
+    ];
+    insta::assert_snapshot!(front_frame(&Default::default(), FRONT, 60, &events));
+}
+
+/// Find searches the block, and its matches are undimmed
+#[test]
+fn front_matter_find_match() {
+    insta::assert_snapshot!(front_frame(
+        &Default::default(),
+        FRONT,
+        60,
+        &find_keys("tags")
+    ));
+}
+
+/// A long value wraps in the 72-column text column like any line
+#[test]
+fn front_matter_long_value_wraps() {
+    let long = "description: ".to_owned() + &"a long value that keeps going ".repeat(6);
+    let raw = format!("---\ntitle: x\n{long}\n---\n\n正文\n");
+    let frame = front_frame(&Default::default(), &raw, 80, &[]);
+    insta::assert_snapshot!(frame);
+}

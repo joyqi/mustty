@@ -1,0 +1,41 @@
+---
+source: tests/render_snapshots.rs
+expression: "front_frame(&Default::default(), FRONT, 60, &find_keys(\"tags\"))"
+---
+ 2: "notes" DIM
+ 4: "---" DIM
+ 5: "title: 春" DIM | "日" DIM | " *不" DIM | "是" DIM | "强" DIM | "调" DIM | "*" DIM
+ 6: "tags" REVERSED fg=Yellow | ":" DIM
+ 7: "- a" DIM
+ 8: "- [x] b" DIM
+ 9: "link: https://x.io" DIM
+10: "---" DIM
+12: "  正 文" NONE | "*" DIM | "强" ITALIC | "调" ITALIC | "*" DIM | " 与" NONE | "[" DIM | "链" UNDERLINED | "接" UNDERLINED | "](https://y.io)" DIM
+14: "---" DIM
+16: "  后 文" NONE
+19: "  查 找 : tags" NONE | "1/1" DIM
+
+"                                                            "
+"                                                            "
+"                           notes                            "
+"                                                            "
+"  ---                                                       "
+"  title: 春日 *不是强调*                                    " Hidden by multi-width symbols: [(10, " "), (12, " "), (16, " "), (18, " "), (20, " "), (22, " ")]
+"  tags:                                                     "
+"  - a                                                       "
+"  - [x] b                                                   "
+"  link: https://x.io                                        "
+"  ---                                                       "
+"                                                            "
+"  正文 *强调* 与 [链接](https://y.io)                       " Hidden by multi-width symbols: [(3, " "), (5, " "), (9, " "), (11, " "), (15, " "), (19, " "), (21, " ")]
+"                                                            "
+"  ---                                                       "
+"                                                            "
+"  后文                                                      " Hidden by multi-width symbols: [(3, " "), (5, " ")]
+"                                                            "
+"                                                            "
+"  查找: tags                                           1/1  " Hidden by multi-width symbols: [(3, " "), (5, " ")]
+"                                                            "
+"                                                            "
+
+cursor: Position { x: 12, y: 19 } visible: true

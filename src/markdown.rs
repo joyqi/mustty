@@ -48,6 +48,8 @@ pub enum Token {
     LinkText,
     LinkUrl,
     Rule,
+    /// A whole line of the front matter block at the top of the body, fences included
+    FrontMatter,
 }
 
 /// Char offsets `[start, end)` within the line. Ranges may nest; the renderer layers styles in
@@ -185,6 +187,37 @@ pub fn scan_line(line: &str, state_in: BlockState) -> (Vec<StyledRange>, BlockSt
     }
     scan_inline(&chars, pos, &mut out);
     (out, BlockState::Normal)
+}
+
+/// How many lines at the top of a document are its front matter (0 for none): line 0 is exactly
+/// `---` (YAML) or `+++` (TOML), line 1 is not blank, and a closing line follows (`---` or `...`
+/// for `---`, `+++` for `+++`); the block runs through the first one. Trailing spaces and tabs
+/// are allowed on the fences, an indent or a fourth mark is not. Without a closing line there is
+/// no front matter. `lines` may keep their `\n`.
+pub fn front_matter_lines<I>(lines: I) -> usize
+where
+    I: IntoIterator,
+    I::Item: AsRef<str>,
+{
+    let bare = |line: &str| line.trim_end_matches([' ', '\t', '\n']).to_owned();
+    let mut lines = lines.into_iter();
+    let closes: &[&str] = match lines.next().map(|l| bare(l.as_ref())).as_deref() {
+        Some("---") => &["---", "..."],
+        Some("+++") => &["+++"],
+        _ => return 0,
+    };
+    let mut lines = lines.peekable();
+    if lines.peek().is_none_or(|l| l.as_ref().trim().is_empty()) {
+        return 0;
+    }
+    lines
+        .position(|l| closes.contains(&bare(l.as_ref()).as_str()))
+        .map_or(0, |i| i + 2)
+}
+
+/// Whether line 0 could open front matter (the closing line decides whether it does).
+pub fn opens_front_matter(line: &str) -> bool {
+    matches!(line.trim_end_matches([' ', '\t', '\n']), "---" | "+++")
 }
 
 /// The target of the link under char `at` in a line scanned into `ranges`: the `(url)` of a
@@ -507,13 +540,24 @@ struct Entry {
 }
 
 /// Per-line cache of scan results. It only keeps a contiguous valid prefix starting at line 0 and
-/// extends it forward when a later line is requested.
+/// extends it forward when a later line is requested. The first `front` lines are front matter:
+/// one whole-line `FrontMatter` range each, in and out of `Normal`.
 #[derive(Debug, Default)]
 pub struct HighlightCache {
     entries: Vec<Entry>,
+    front: usize,
 }
 
 impl HighlightCache {
+    /// The body's front matter line count, set after every edit and before `invalidate`. A change
+    /// drops the cache, which then refills lazily.
+    pub fn set_front(&mut self, front: usize) {
+        if front != self.front {
+            self.front = front;
+            self.entries.clear();
+        }
+    }
+
     pub fn ranges(&mut self, rope: &Rope, line: usize) -> &[StyledRange] {
         while self.entries.len() <= line {
             let l = self.entries.len();
@@ -521,7 +565,7 @@ impl HighlightCache {
                 .entries
                 .last()
                 .map_or(BlockState::Normal, |e| e.state_out);
-            self.entries.push(scan(rope, l, state_in));
+            self.entries.push(scan(rope, l, state_in, self.front));
         }
         &self.entries[line].ranges
     }
@@ -535,7 +579,9 @@ impl HighlightCache {
         if first >= self.entries.len() {
             return 0;
         }
-        if lines.end > self.entries.len() {
+        // An edit in the front matter can move lines in or out of it with no state change to stop
+        // at; the lines from it on refill lazily
+        if lines.end > self.entries.len() || first < self.front {
             self.entries.truncate(first);
             return 0;
         }
@@ -543,7 +589,7 @@ impl HighlightCache {
         let mut state = self.entries[first].state_in;
         let fresh: Vec<Entry> = (first..first + new_count)
             .map(|l| {
-                let e = scan(rope, l, state);
+                let e = scan(rope, l, state, self.front);
                 state = e.state_out;
                 e
             })
@@ -554,17 +600,18 @@ impl HighlightCache {
             if self.entries[l].state_in == state {
                 break;
             }
-            self.entries[l] = scan(rope, l, state);
+            self.entries[l] = scan(rope, l, state, self.front);
             state = self.entries[l].state_out;
             rescanned += 1;
         }
         rescanned
     }
 
-    /// Every cached line in `lines` starts in the previous line's output state and matches a fresh
-    /// scan (for tests and debug assertions).
+    /// The front matter is the body's, and every cached line in `lines` starts in the previous
+    /// line's output state and matches a fresh scan (for tests and debug assertions).
     pub fn is_consistent_in(&self, rope: &Rope, lines: Range<usize>) -> bool {
-        self.entries.len() <= rope.len_lines()
+        self.front == front_matter_lines(rope.lines().map(std::borrow::Cow::from))
+            && self.entries.len() <= rope.len_lines()
             && lines.filter(|&l| l < self.entries.len()).all(|l| {
                 let e = &self.entries[l];
                 let prev = if l == 0 {
@@ -572,7 +619,7 @@ impl HighlightCache {
                 } else {
                     self.entries[l - 1].state_out
                 };
-                e.state_in == prev && *e == scan(rope, l, e.state_in)
+                e.state_in == prev && *e == scan(rope, l, e.state_in, self.front)
             })
     }
 
@@ -581,8 +628,18 @@ impl HighlightCache {
     }
 }
 
-fn scan(rope: &Rope, line: usize, state_in: BlockState) -> Entry {
-    let (ranges, state_out) = scan_line(&line_text(rope, line), state_in);
+fn scan(rope: &Rope, line: usize, state_in: BlockState, front: usize) -> Entry {
+    let text = line_text(rope, line);
+    let (ranges, state_out) = if line < front {
+        let range = StyledRange {
+            start: 0,
+            end: text.chars().count(),
+            token: Token::FrontMatter,
+        };
+        (vec![range], BlockState::Normal)
+    } else {
+        scan_line(&text, state_in)
+    };
     Entry {
         state_in,
         ranges,
@@ -1067,6 +1124,103 @@ mod tests {
             state = scan_line(line, state).1;
         }
         assert_eq!(state, BlockState::Normal);
+    }
+
+    /// Every row of the design's recognition table, as (body text, front matter lines)
+    #[test]
+    fn front_matter_recognition() {
+        let cases = [
+            ("---\ntitle: x\n---\nbody", 3),
+            ("---\ntitle: x\n---\n", 3),
+            ("---\ntitle: x\n---", 3),
+            ("---\na: 1\nb: 2\n...\nbody", 4),
+            ("+++\ntitle = \"x\"\n+++\nbody", 3),
+            ("+++\ntitle = \"x\"\n...\n+++\n", 4),
+            ("---\na\n+++\n---\n", 4),
+            ("--- \t\na: 1\n---  \n", 3),
+            ("---\n---\n", 2),
+            ("---\n...", 2),
+            ("---\n一段话\n---\n", 3),
+            ("---\na: 1\n---\nb\n---\n", 3),
+            // Not front matter
+            ("\n---\na: 1\n---\n", 0),
+            ("---\n\n正文\n---\n", 0),
+            ("---\n \na: 1\n---\n", 0),
+            ("---\na: 1\nno closing line", 0),
+            ("---\na: 1\n", 0),
+            ("---", 0),
+            ("---\n", 0),
+            ("----\na: 1\n----\n", 0),
+            ("---\na: 1\n----\n", 0),
+            (" ---\na: 1\n---\n", 0),
+            ("---\na: 1\n ---\n", 0),
+            ("- - -\na: 1\n---\n", 0),
+            ("+++\na = 1\n---\n", 0),
+            ("+++\na = 1\n...\n", 0),
+            ("{\n\"a\": 1\n}\n", 0),
+            ("# T\n\n---\nk: v\n---\n", 0),
+            ("", 0),
+        ];
+        for (text, want) in cases {
+            assert_eq!(front_matter_lines(text.split('\n')), want, "{text:?}");
+            // The rope's lines keep their `\n`
+            let rope = Rope::from_str(text);
+            let got = front_matter_lines(rope.lines().map(std::borrow::Cow::from));
+            assert_eq!(got, want, "rope {text:?}");
+        }
+    }
+
+    /// Inside the block every line is one FrontMatter range, whatever it looks like; the line
+    /// after it starts in Normal, so Markdown and fenced code work as before
+    #[test]
+    fn front_matter_scans_as_whole_lines() {
+        let text = "---\ntitle: *x* `y` [a](b)\n- [x] tag\n# not a heading\n```\n---\n```rust\nlet a = 1;\n```\n- item\n---\n";
+        let rope = Rope::from_str(text);
+        let mut hl = HighlightCache::default();
+        hl.set_front(6);
+        for line in 0..6 {
+            let len = line_text(&rope, line).chars().count();
+            let want = [StyledRange {
+                start: 0,
+                end: len,
+                token: Token::FrontMatter,
+            }];
+            assert_eq!(hl.ranges(&rope, line), want, "line {line}");
+        }
+        assert_eq!(hl.ranges(&rope, 6)[0].token, Token::FenceLine);
+        assert!(
+            hl.ranges(&rope, 7)
+                .iter()
+                .any(|r| r.token == Token::Syntax(code::Token::Keyword))
+        );
+        assert_eq!(hl.ranges(&rope, 8)[0].token, Token::FenceLine);
+        assert_eq!(hl.ranges(&rope, 9)[0].token, Token::ListMark);
+        assert_eq!(hl.ranges(&rope, 10)[0].token, Token::Rule);
+        assert!(hl.is_consistent(&rope));
+        // Without front matter the same lines are Markdown again
+        hl.set_front(0);
+        assert_eq!(hl.ranges(&rope, 0)[0].token, Token::Rule);
+        assert_eq!(hl.ranges(&rope, 3)[0].token, Token::HeadingMark);
+        assert_eq!(hl.ranges(&rope, 4)[0].token, Token::FenceLine);
+    }
+
+    /// An edit inside the block that keeps its length still moves lines out of it: `---\n...\n`
+    /// with `---\n` typed on top is a two-line block over a `...` paragraph line
+    #[test]
+    fn front_matter_edit_rescans_shifted_lines() {
+        let mut rope = Rope::from_str("---\n...\nbody\n");
+        let mut hl = HighlightCache::default();
+        hl.set_front(2);
+        hl.ranges(&rope, 2);
+        rope.insert(0, "---\n");
+        hl.set_front(2);
+        hl.invalidate(&rope, 0..1, 1);
+        hl.ranges(&rope, 3);
+        assert!(hl.is_consistent(&rope));
+        assert!(
+            hl.ranges(&rope, 2).is_empty(),
+            "`...` is a paragraph line again"
+        );
     }
 
     #[test]

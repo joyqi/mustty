@@ -1,10 +1,13 @@
 //! Document model: the title (a first-line H1) is kept separate from the body.
 
+use std::borrow::Cow;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
 use ropey::Rope;
+
+use crate::markdown::{front_matter_lines, opens_front_matter};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LineEnding {
@@ -60,6 +63,8 @@ pub struct Document {
     pub title: TitleField,
     /// Modified only through `replace`
     body: Rope,
+    /// How many lines at the top of the body are front matter (0 for none); follows `body`
+    front: usize,
     pub meta: FileMeta,
     /// Revision of the current content. Undo goes back to old values, so new revisions come from incrementing `last_revision` and are never reused.
     revision: u64,
@@ -93,6 +98,7 @@ impl Document {
         };
         Self {
             title,
+            front: front_matter_lines(body.split('\n')),
             body: Rope::from_str(body),
             meta,
             revision: 0,
@@ -127,8 +133,20 @@ impl Document {
 
     /// The body's single write path.
     pub fn replace(&mut self, range: Range<usize>, text: &str) {
+        let first = self.body.char_to_line(range.start);
         self.body.remove(range.clone());
         self.body.insert(range.start, text);
+        // Only an edit that starts inside the block, or a new opening fence, can change it
+        if first < self.front
+            || (self.front == 0 && opens_front_matter(&self.body.line(0).to_string()))
+        {
+            self.front = front_matter_lines(self.body.lines().map(Cow::from));
+        }
+        debug_assert_eq!(
+            self.front,
+            front_matter_lines(self.body.lines().map(Cow::from)),
+            "front matter is out of sync with the body"
+        );
         self.bump();
     }
 
@@ -158,6 +176,11 @@ impl Document {
 
     pub fn body(&self) -> &Rope {
         &self.body
+    }
+
+    /// How many lines at the top of the body are front matter (0 for none).
+    pub fn front(&self) -> usize {
+        self.front
     }
 
     pub fn title_text(&self) -> &str {

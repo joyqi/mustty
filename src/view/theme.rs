@@ -21,7 +21,8 @@ pub fn style(token: Token, code: Color, link: Option<Color>) -> Style {
         | Token::LinkPunct
         | Token::LinkUrl
         | Token::Rule
-        | Token::Done => m(Modifier::DIM),
+        | Token::Done
+        | Token::FrontMatter => m(Modifier::DIM),
         Token::Heading(_) | Token::Strong => m(Modifier::BOLD),
         Token::Emph | Token::Quote => m(Modifier::ITALIC),
         Token::Code | Token::FencedCode => Style::default().fg(code),

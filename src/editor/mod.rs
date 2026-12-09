@@ -67,10 +67,12 @@ impl Editor {
     pub fn new(doc: Document, wrap_width: u16, tab_width: u16) -> Self {
         let saved_revision = doc.revision();
         let body_words = count_words(&doc.body().to_string());
+        let mut highlight = HighlightCache::default();
+        highlight.set_front(doc.front());
         Self {
             doc,
             wrap: WrapCache::new(wrap_width, tab_width),
-            highlight: HighlightCache::default(),
+            highlight,
             cursor: Cursor::default(),
             title_cursor: 0,
             focus: Focus::Body,
@@ -661,6 +663,7 @@ impl Editor {
         let new_end = first + (lines.len() as isize + inserted) as usize;
         self.body_words = self.body_words + words(rope, first..new_end) - old_words;
         self.wrap.invalidate(lines.clone(), inserted);
+        self.highlight.set_front(self.doc.front());
         let rescanned = self.highlight.invalidate(rope, lines.clone(), inserted);
         // Around the edit (including one line on each side), the caches must match a fresh recomputation
         let near = first.saturating_sub(1)..(new_end.max(first + rescanned) + 1).min(after);
@@ -678,6 +681,7 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::markdown::front_matter_lines;
     use document::lf_meta;
     use proptest::prelude::*;
     use std::time::{Duration, SystemTime};
@@ -823,6 +827,62 @@ mod tests {
         let mut ed = editor("# 标题\n\n正文");
         run(&mut ed, &[mv(Motion::Up), Action::ToggleTask]);
         assert_eq!(ed.doc().serialize(), "# 标题\n\n正文");
+    }
+
+    /// Inside front matter, Ctrl+D does nothing and Enter on `- a` or Tab on it adds no marker or
+    /// indent of a list: the block is not Markdown
+    #[test]
+    fn list_keys_do_nothing_in_front_matter() {
+        let raw = "---\ntags:\n- a\n---\n\n- b\n";
+        for line in 0..4 {
+            let mut ed = editor(raw);
+            ed.cursor.set(ed.doc().body().line_to_char(line));
+            run(&mut ed, &[Action::ToggleTask]);
+            assert_eq!(body(&ed), raw, "Ctrl+D on line {line}");
+            assert!(!ed.is_dirty(), "line {line}");
+        }
+        let mut ed = editor(raw);
+        ed.cursor.set("---\ntags:\n- a".chars().count());
+        run(&mut ed, &[Action::Newline]);
+        assert_eq!(body(&ed), "---\ntags:\n- a\n\n---\n\n- b\n");
+        let mut ed = editor(raw);
+        ed.cursor.set("---\ntags:\n- ".chars().count());
+        run(&mut ed, &[Action::Tab]);
+        assert_eq!(body(&ed), "---\ntags:\n-     a\n---\n\n- b\n");
+        // Below the block, lists work as before
+        let mut ed = editor(raw);
+        run(
+            &mut ed,
+            &[mv(Motion::DocEnd), mv(Motion::Up), Action::ToggleTask],
+        );
+        assert_eq!(body(&ed), "---\ntags:\n- a\n---\n\n- [ ] b\n");
+    }
+
+    /// Breaking a fence turns the block back into Markdown, in the same edit; undo restores it
+    #[test]
+    fn breaking_a_fence_ends_the_block() {
+        let mut ed = editor("---\nk: v\n---\n\n正文\n");
+        assert_eq!(ed.doc().front(), 3);
+        ed.cursor.set(ed.doc().body().line_to_char(2) + 3);
+        run(&mut ed, &[Action::DeleteBack]);
+        assert_eq!(ed.doc().front(), 0);
+        let (doc, _, hl) = ed.view();
+        assert_eq!(
+            hl.ranges(doc.body(), 0)[0].token,
+            crate::markdown::Token::Rule
+        );
+        run(&mut ed, &[Action::Undo]);
+        assert_eq!(ed.doc().front(), 3);
+        let (doc, _, hl) = ed.view();
+        assert_eq!(
+            hl.ranges(doc.body(), 0)[0].token,
+            crate::markdown::Token::FrontMatter
+        );
+        // Typing a closing fence makes a block of an open one
+        let mut ed = editor("---\nk: v\n");
+        assert_eq!(ed.doc().front(), 0);
+        run(&mut ed, &[mv(Motion::DocEnd), ins("."), ins("."), ins(".")]);
+        assert_eq!(ed.doc().front(), 3);
     }
 
     #[test]
@@ -1273,12 +1333,30 @@ mod tests {
         ]
     }
 
+    /// Front matter edits: a fence typed, broken and restored, and the lines of a block in any order
+    fn front_op() -> impl Strategy<Value = Op> {
+        prop_oneof![
+            prop::sample::select(vec!["---\n", "+++\n", "...\n", "---", "k: v\n", "\n"])
+                .prop_map(|s| Op::Paste(s.into())),
+            Just(Op::Act(Action::Move(Motion::DocStart, false))),
+        ]
+    }
+
+    const STARTS: [&str; 3] = [
+        "一二三四五六七八九十 **hello** world\n```\n代码\n```\n第二行\n1. one\n    - two\n2. three\n",
+        "---\ntitle: 标题 *x*\ntags:\n- a\n---\n\n正文 **hello** world\n```\n代码\n```\n1. one\n",
+        "+++\ntitle = \"x\"\n+++\n# T\n\n- [ ] a\n",
+    ];
+
     proptest! {
         /// After any sequence of edits / pastes / cuts / register ops / undo / redo, both caches match a fresh recomputation
-        /// and the cursor stays inside the document; undoing everything restores the original text.
+        /// (front matter included) and the cursor stays inside the document; undoing everything restores the original text.
         #[test]
-        fn caches_stay_consistent(ops in prop::collection::vec(op(), 1..60)) {
-            let mut ed = editor("一二三四五六七八九十 **hello** world\n```\n代码\n```\n第二行\n1. one\n    - two\n2. three\n");
+        fn caches_stay_consistent(
+            start in prop::sample::select(STARTS.to_vec()),
+            ops in prop::collection::vec(prop_oneof![4 => op(), 1 => front_op()], 1..60),
+        ) {
+            let mut ed = editor(start);
             let original = body(&ed);
             let t0 = Instant::now();
             for (i, o) in ops.iter().enumerate() {
@@ -1302,6 +1380,7 @@ mod tests {
                 wrap.rows(rope, rope.len_lines() - 1);
                 prop_assert!(wrap.is_consistent(rope, 0..rope.len_lines()));
                 prop_assert!(hl.is_consistent(rope));
+                prop_assert_eq!(doc.front(), front_matter_lines(rope.lines().map(std::borrow::Cow::from)));
                 prop_assert!(caret.head <= rope.len_chars());
                 let full = count_words(doc.title_text()) + count_words(&rope.to_string());
                 prop_assert_eq!(words, full);

@@ -1,0 +1,38 @@
+---
+source: tests/render_snapshots.rs
+expression: frame
+---
+ 2: "notes" DIM
+ 4: "---" DIM
+ 5: "title: x" DIM
+ 6: "description: a long value that keeps going a long value that keeps going" DIM
+ 7: "a long value that keeps going a long value that keeps going a long value" DIM
+ 8: "that keeps going a long value that keeps going" DIM
+ 9: "---" DIM
+11: "    正 文" NONE
+19: "notes.md" DIM | "41 字" DIM | " · 1:1" DIM
+
+"                                                                                "
+"                                                                                "
+"                                     notes                                      "
+"                                                                                "
+"    ---                                                                         "
+"    title: x                                                                    "
+"    description: a long value that keeps going a long value that keeps going    "
+"    a long value that keeps going a long value that keeps going a long value    "
+"    that keeps going a long value that keeps going                              "
+"    ---                                                                         "
+"                                                                                "
+"    正文                                                                        " Hidden by multi-width symbols: [(5, " "), (7, " ")]
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"    notes.md                                                     41 字 · 1:1    " Hidden by multi-width symbols: [(69, " ")]
+"                                                                                "
+"                                                                                "
+
+cursor: Position { x: 4, y: 4 } visible: true
