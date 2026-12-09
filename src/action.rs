@@ -1,6 +1,6 @@
 //! Editing semantics, decoupled from keys. All variants were fixed in M1 and M4 adds or removes none;
-//! the only deliberate revisions are eight: `OpenSettings` for the settings panel, `OpenHelp` for
-//! the help panel, `Tab`, find (`OpenFind`, `FindNext`, `FindPrev`), the list keys (`BackTab`,
+//! the only deliberate revisions are nine: `OpenSettings` for the settings panel, `OpenHelp` for
+//! the help panel, `OpenPreview` for the preview, `Tab`, find (`OpenFind`, `FindNext`, `FindPrev`), the list keys (`BackTab`,
 //! `OpenLineAbove`), which are named after keys too: what they do depends on the line, which the
 //! Editor decides, `OpenLink`, `ToggleTask` for task boxes, and the vim operators (`Delete`,
 //! `Replace`). `Editor::apply` ignores variants that M1 left unbound or unimplemented.
@@ -51,6 +51,8 @@ pub enum Action {
     OpenSettings,
     /// Ctrl+G (nano's ^G help) / `?` in vim Normal mode: open the help panel; consumed by App
     OpenHelp,
+    /// Ctrl+E: show the document rendered, in place of the editor; consumed by App
+    OpenPreview,
     /// Ctrl+L / vim `gx`, Normal-mode `Enter`: open the link under the cursor in the browser;
     /// consumed by App
     OpenLink,

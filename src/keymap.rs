@@ -107,6 +107,7 @@ fn default_map(key: &KeyEvent, extend: bool) -> Option<Action> {
         KeyCode::Char('b' | 'B') => Some(Action::FindPrev),
         KeyCode::Char('p' | 'P') => Some(Action::OpenSettings),
         KeyCode::Char('g' | 'G') => Some(Action::OpenHelp),
+        KeyCode::Char('e' | 'E') => Some(Action::OpenPreview),
         KeyCode::Char('l' | 'L') => Some(Action::OpenLink),
         KeyCode::Char('d' | 'D') => Some(Action::ToggleTask),
         KeyCode::Backspace if ctrl => Some(Action::DeleteWordBack),
@@ -350,6 +351,7 @@ mod tests {
             (key(Char('/'), none), ins("/")),
             (key(Char('n'), none), ins("n")),
             (key(Char('p'), ctrl), Some(Action::OpenSettings)),
+            (key(Char('e'), ctrl), Some(Action::OpenPreview)),
             (key(Char('r'), ctrl), None), // redo is vim Normal mode only
             (key(F(1), none), None),
             (Event::FocusLost, None),
@@ -679,7 +681,7 @@ mod tests {
         // Ctrl combos return the same action in both modes (motions extend the selection in Visual)
         let ctrl = KeyModifiers::CONTROL;
         for c in [
-            's', 'q', 'z', 'y', 'c', 'x', 'v', 't', 'f', 'o', 'n', 'b', 'p', 'a', 'w',
+            's', 'q', 'z', 'y', 'c', 'x', 'v', 't', 'f', 'o', 'n', 'b', 'p', 'a', 'w', 'e',
         ] {
             let ev = key(KeyCode::Char(c), ctrl);
             let insert = vim(Mode::Insert, std::slice::from_ref(&ev), false)[0]

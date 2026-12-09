@@ -12,6 +12,7 @@ pub mod input;
 pub mod io;
 pub mod keymap;
 pub mod markdown;
+pub mod preview;
 pub mod settings;
 pub mod status;
 #[cfg(feature = "native")]

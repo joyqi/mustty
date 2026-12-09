@@ -1,6 +1,7 @@
 pub mod help;
 pub mod layout;
 pub mod mouse;
+pub mod preview;
 pub mod screen;
 pub mod settings;
 pub mod theme;
@@ -45,6 +46,10 @@ pub fn render(frame: &mut Frame, app: &mut App) {
     }
     if app.help.is_some() {
         render_help(frame, app, &layout);
+        return;
+    }
+    if app.preview.is_some() {
+        render_preview(frame, app, &layout);
         return;
     }
     let placeholder = app.placeholder();
@@ -198,17 +203,24 @@ pub fn render(frame: &mut Frame, app: &mut App) {
     }
 }
 
-/// Chrome shared by the panels: the title row shows the panel name (BOLD) and the status bar shows
-/// the key hint, with error messages taking precedence over the hint. Panels ignore the mouse. The
-/// cursor is shown only in the settings panel (on the help line, to preview the cursor shape).
-fn render_panel_chrome(frame: &mut Frame, app: &mut App, layout: &Layout, title: &str, hint: &str) {
+/// Chrome shared by the panels: the title row shows the panel name (the document title in the
+/// preview) and the status bar shows the key hint, with error messages taking precedence over the
+/// hint. Panels don't hit-test the mouse. The cursor is shown only in the settings panel (on the
+/// help line, to preview the cursor shape).
+fn render_panel_chrome(
+    frame: &mut Frame,
+    app: &mut App,
+    layout: &Layout,
+    (title, title_style): (&str, Style),
+    hint: &str,
+) {
     app.screen = None;
     let tab = app.config.tab_width;
     if let Some(rect) = layout.title {
         let (pad, scroll) = title_placement(title, None, rect.width, tab);
         let widget = TitleWidget {
             text: title,
-            style: Style::from(Modifier::BOLD),
+            style: title_style,
             pad,
             scroll,
             tab_width: tab,
@@ -229,7 +241,8 @@ fn render_panel_chrome(frame: &mut Frame, app: &mut App, layout: &Layout, title:
 
 /// Settings panel: the body area is replaced by the settings list.
 fn render_settings(frame: &mut Frame, app: &mut App, layout: &Layout) {
-    render_panel_chrome(frame, app, layout, t("settings-title"), t("settings-hint"));
+    let title = (t("settings-title"), Style::from(Modifier::BOLD));
+    render_panel_chrome(frame, app, layout, title, t("settings-hint"));
     let (rows, _) = settings::list_rows(layout.body.height);
     let Some(panel) = app.settings.as_mut() else {
         return;
@@ -250,7 +263,8 @@ fn render_settings(frame: &mut Frame, app: &mut App, layout: &Layout) {
 
 /// Help panel: the body area is replaced by the key table, scrolled by `Help::scroll` when it overflows.
 fn render_help(frame: &mut Frame, app: &mut App, layout: &Layout) {
-    render_panel_chrome(frame, app, layout, t("help-title"), t("help-hint"));
+    let title = (t("help-title"), Style::from(Modifier::BOLD));
+    render_panel_chrome(frame, app, layout, title, t("help-hint"));
     let lines = app.help_lines();
     let Some(panel) = app.help.as_mut() else {
         return;
@@ -263,6 +277,52 @@ fn render_help(frame: &mut Frame, app: &mut App, layout: &Layout) {
         },
         layout.body,
     );
+}
+
+/// Preview: the body area shows the rendered rows; the title row keeps the document title, and the
+/// status bar the key hint with the position as a percentage on the right. Rows are laid out again
+/// when the body width changes.
+fn render_preview(frame: &mut Frame, app: &mut App, layout: &Layout) {
+    let placeholder = app.placeholder();
+    let text = app.editor.doc().title_text().to_owned();
+    let title = if text.is_empty() {
+        (placeholder.as_str(), Style::from(Modifier::DIM))
+    } else {
+        (text.as_str(), Style::from(Modifier::BOLD))
+    };
+    render_panel_chrome(frame, app, layout, title, t("preview-hint"));
+    let body = layout.body;
+    let visible = body.height as usize;
+    let tab = app.config.tab_width;
+    let Some(preview) = app.preview.as_mut() else {
+        return;
+    };
+    if preview.width != body.width {
+        let source = app.editor.doc().body().to_string();
+        preview.relayout(&source, body.width, &app.config);
+    }
+    let scroll = preview.clamp(visible);
+    frame.render_widget(
+        preview::PreviewWidget {
+            rows: &preview.rows,
+            scroll,
+            tab_width: tab,
+        },
+        body,
+    );
+    // The position, right-aligned after the hint when both fit; a message hides it, as it does the hint
+    if let Some(r) = layout.status
+        && app.status.message.is_none()
+    {
+        let percent = format!("{}%", preview.percent(visible));
+        let w = text_width(&percent, tab);
+        if text_width(t("preview-hint"), tab) + 1 + w <= r.width {
+            let style = Style::from(Modifier::DIM);
+            frame
+                .buffer_mut()
+                .set_stringn(r.right() - w, r.y, &percent, w as usize, style);
+        }
+    }
 }
 
 /// Logical line range of the cursor's paragraph (adjacent non-blank lines), searched only within `[lo, hi)` since nothing outside the visible range matters.

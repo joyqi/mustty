@@ -163,6 +163,7 @@ fn base_entries(vim: bool) -> Vec<Entry> {
             "help-modes",
             vec![a(ToggleTypewriter), a(ToggleFocusMode)],
         ),
+        entry("Ctrl+E", "help-preview", a(OpenPreview)),
         entry("Ctrl+P", "help-settings", a(OpenSettings)),
         entry("Ctrl+G", "help-help", a(OpenHelp)),
     ]
@@ -339,34 +340,56 @@ impl Help {
             return Outcome::Ignored;
         }
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-        let page = visible.saturating_sub(2).max(1) as isize;
-        let max = total.saturating_sub(visible);
-        let delta = match key.code {
+        match key.code {
             KeyCode::Char('q' | 'Q') if ctrl => return Outcome::Quit,
             KeyCode::Char('g' | 'G') if ctrl => return Outcome::Close,
             KeyCode::Esc => return Outcome::Close,
             KeyCode::Char('?') if vim => return Outcome::Close,
-            KeyCode::Up => -1,
-            KeyCode::Down => 1,
-            KeyCode::PageUp => -page,
-            KeyCode::PageDown => page,
-            KeyCode::Home => -(self.scroll as isize),
-            KeyCode::End => max as isize - self.scroll as isize,
-            _ => return Outcome::Ignored,
-        };
-        let next = self.scroll.saturating_add_signed(delta).min(max);
-        if next == self.scroll {
-            return Outcome::Ignored;
+            _ => {}
         }
-        self.scroll = next;
-        Outcome::Scrolled
+        match scroll_delta(key.code, self.scroll, total, visible) {
+            Some(delta) if scroll_by(&mut self.scroll, delta, total, visible) => Outcome::Scrolled,
+            _ => Outcome::Ignored,
+        }
     }
 
     /// Keeps the scroll from going past the end after the window grows or the content shrinks.
     pub fn clamp(&mut self, total: usize, visible: usize) -> usize {
-        self.scroll = self.scroll.min(total.saturating_sub(visible));
-        self.scroll
+        clamp(&mut self.scroll, total, visible)
     }
+}
+
+/// How far a scrolling key moves a read-only panel (help, preview) showing `total` lines, `visible`
+/// at a time from `scroll`: arrows by a line, a page is `visible - 2` lines (PageUp / PageDown in
+/// the body), Home / End to either end. `None` for any other key.
+pub fn scroll_delta(code: KeyCode, scroll: usize, total: usize, visible: usize) -> Option<isize> {
+    let page = visible.saturating_sub(2).max(1) as isize;
+    let max = total.saturating_sub(visible);
+    Some(match code {
+        KeyCode::Up => -1,
+        KeyCode::Down => 1,
+        KeyCode::PageUp => -page,
+        KeyCode::PageDown => page,
+        KeyCode::Home => -(scroll as isize),
+        KeyCode::End => max as isize - scroll as isize,
+        _ => return None,
+    })
+}
+
+/// Moves `scroll` by `delta` without going past either end; false when it didn't move.
+pub fn scroll_by(scroll: &mut usize, delta: isize, total: usize, visible: usize) -> bool {
+    let next = scroll
+        .saturating_add_signed(delta)
+        .min(total.saturating_sub(visible));
+    let moved = next != *scroll;
+    *scroll = next;
+    moved
+}
+
+/// Pulls `scroll` back so the last page is full, and returns it.
+pub fn clamp(scroll: &mut usize, total: usize, visible: usize) -> usize {
+    *scroll = (*scroll).min(total.saturating_sub(visible));
+    *scroll
 }
 
 /// Maps arrow symbols to their keys; other characters pass through as is.
@@ -602,6 +625,7 @@ mod tests {
             | Action::ToggleFocusMode
             | Action::OpenSettings
             | Action::OpenHelp
+            | Action::OpenPreview
             | Action::OpenFind
             | Action::FindNext
             | Action::FindPrev

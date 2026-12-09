@@ -1,0 +1,51 @@
+---
+source: tests/render_snapshots.rs
+expression: "format!(\"{}\\n{}\", styled(&b), snapshot(b.clone()))"
+---
+ 3: "春" BOLD | "日" BOLD
+ 5: "---" DIM
+ 6: "tags: [a]" DIM
+ 7: "---" DIM
+ 9: "  Some" NONE | "emphasis" ITALIC | " and a" NONE | "link" UNDERLINED | " in 中 文 。" NONE
+12: "Part" BOLD
+14: "  • one" NONE
+15: "    • two 二" NONE
+17: "│" DIM | "quoted" ITALIC
+19: "let" BOLD fg=Cyan | " x = 1;" NONE fg=Cyan | "// c" DIM fg=Cyan
+21: "a" BOLD | "表" BOLD | "头" BOLD
+22: "───────" DIM
+23: "  1    二" NONE
+26: "↑↓ PgUp/PgDn Home/End 滚" DIM | "动" DIM | "  Ctrl+E 编" DIM | "辑" DIM | "100%" DIM
+
+"                                                            "
+"                                                            "
+"                                                            "
+"                            春日                            " Hidden by multi-width symbols: [(29, " "), (31, " ")]
+"                                                            "
+"  ---                                                       "
+"  tags: [a]                                                 "
+"  ---                                                       "
+"                                                            "
+"  Some emphasis and a link in 中文。                        " Hidden by multi-width symbols: [(31, " "), (33, " "), (35, " ")]
+"                                                            "
+"                                                            "
+"  Part                                                      "
+"                                                            "
+"  • one                                                     "
+"    • two 二                                                " Hidden by multi-width symbols: [(11, " ")]
+"                                                            "
+"  │ quoted                                                  "
+"                                                            "
+"  let x = 1; // c                                           "
+"                                                            "
+"  a  表头                                                   " Hidden by multi-width symbols: [(6, " "), (8, " ")]
+"  ───────                                                   "
+"  1    二                                                   " Hidden by multi-width symbols: [(8, " ")]
+"                                                            "
+"                                                            "
+"  ↑↓ PgUp/PgDn Home/End 滚动  Ctrl+E 编辑             100%  " Hidden by multi-width symbols: [(25, " "), (27, " "), (38, " "), (40, " ")]
+"                                                            "
+"                                                            "
+"                                                            "
+
+cursor: Position { x: 0, y: 0 } visible: false

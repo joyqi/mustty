@@ -710,6 +710,15 @@ fn help_panel(vim: bool, w: u16, h: u16, keys: &[Event]) -> (TestBackend, App) {
     (terminal.backend().clone(), app)
 }
 
+/// The preview over a document with front matter, a heading, a list, a quote, code and a table;
+/// the title stays in the title row, no hardware cursor, the position on the right.
+#[test]
+fn preview_renders_the_document() {
+    let raw = "---\ntags: [a]\n---\n\n# 春日\n\nSome *emphasis* and a [link](https://x.y) in 中文。\n\n## Part\n\n- one\n  - two 二\n\n> quoted\n\n```rust\nlet x = 1; // c\n```\n\n| a | 表头 |\n|---|---:|\n| 1 | 二 |\n";
+    let b = draw(Some("n.md"), raw, 60, 30, &[ctrl('e')]);
+    insta::assert_snapshot!(format!("{}\n{}", styled(&b), snapshot(b.clone())));
+}
+
 #[test]
 fn help_panel_default() {
     let (b, _) = help_panel(false, 80, 50, &[]);

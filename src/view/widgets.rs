@@ -33,7 +33,7 @@ fn draw_text(
 
 /// Like `draw_text`, but the style depends on each grapheme's char offset within the line.
 #[allow(clippy::too_many_arguments)]
-fn draw_styled(
+pub(super) fn draw_styled(
     buf: &mut Buffer,
     x: u16,
     y: u16,

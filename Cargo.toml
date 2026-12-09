@@ -32,6 +32,8 @@ dirs = { version = "7.0.0", optional = true }
 sys-locale = { version = "0.3.2", optional = true }
 # The settings panel writes back to ~/.mustty.toml: keeps comments and key order, touches only changed keys
 toml_edit = "0.25.17"
+# The preview's parser; the renderer is src/preview.rs. No HTML writer
+pulldown-cmark = { version = "0.13.6", default-features = false }
 
 # The browser crate; the page around it is the pnpm project in web/. `cargo` commands at the root
 # still build only mustty

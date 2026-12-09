@@ -1,0 +1,60 @@
+---
+source: src/preview.rs
+assertion_line: 774
+expression: show(&rows)
+---
+  0│⟨D:---⟩
+  1│⟨D:title: 春日 notes⟩
+  2│⟨D:tags: [a, b]⟩
+  3│⟨D:---⟩
+  3│
+  5│Intro with ⟨I:emphasis⟩, ⟨B:strong⟩, ⟨X:struck⟩, ⟨Cyan:code⟩, a
+  5│⟨U:link⟩ and a soft break, then a hard break
+  7│here. 中文段落混排 English，标点「引号」和（括
+  7│号）应当按 UAX #14 断行而不溢出。
+  7│
+  7│
+  9│⟨B:Section two⟩
+  9│
+ 11│⟨B:Small heading⟩
+ 11│
+ 13│⟨D:│ ⟩⟨I:A quote that is long enough to wrap onto a⟩
+ 13│⟨D:│ ⟩⟨I:second row under the bar.⟩
+ 13│⟨D:│⟩
+ 15│⟨D:│ ⟩• ⟨I:a list in a quote⟩
+ 15│
+ 17│• First item that wraps because it has rather a
+ 17│  lot of words in it
+ 18│  • nested item 二级列表项目文字
+ 19│    1. third level
+ 20│[ ] open task
+ 21│[x] done task
+ 21│
+ 23│3. three
+ 24│4. four
+ 24│
+ 26│A paragraph between the lists.
+ 26│
+ 28│1. Loose item
+ 28│
+ 30│   second paragraph of the loose item
+ 30│
+ 32│⟨D:────────────────────────────────────────────────⟩
+ 32│
+ 35│⟨BCyan:fn⟩⟨Cyan: main() {⟩
+ 36│⟨Cyan:    ⟩⟨BCyan:let⟩⟨Cyan: s = ⟩⟨Green:"a string"⟩⟨Cyan:; ⟩⟨DCyan:// comment⟩
+ 37│⟨Cyan:}⟩
+ 37│
+ 40│⟨Cyan:indented code⟩
+ 40│
+ 42│⟨B:Name⟩                                 ⟨B:说明⟩  ⟨B:Right⟩
+ 43│⟨D:────────────────────────────────────────────────⟩
+ 44│a                                    中文      1
+ 45│a long cell text that has to wrap     x       22
+ 45│onto more rows
+ 45│
+ 47│⟨D:[image: alt text]⟩ ⟨D:<span>⟩inline html⟨D:</span>⟩
+ 47│
+ 49│⟨D:<div>⟩
+ 50│⟨D:block html⟩
+ 51│⟨D:</div>⟩

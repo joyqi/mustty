@@ -19,8 +19,9 @@ expression: "format!(\"{}\\n{}\", styled(&b), snapshot(b.clone()))"
 21: "    Ctrl+F / Ctrl+N / Ctrl+B" NONE | "Find / next / previous match" DIM
 22: "    Ctrl+L" NONE | "Open the link under the cursor in the browser" DIM
 23: "    Ctrl+T / Ctrl+O" NONE | "Typewriter / Focus mode" DIM
-24: "    Ctrl+P" NONE | "Settings" DIM
-25: "    Ctrl+G" NONE | "This list of keys" DIM
+24: "    Ctrl+E" NONE | "Preview the rendered document" DIM
+25: "    Ctrl+P" NONE | "Settings" DIM
+26: "    Ctrl+G" NONE | "This list of keys" DIM
 43: "↑↓ PgUp/PgDn Home/End scroll  Esc close" DIM
 
 "                                                                                "
@@ -47,9 +48,9 @@ expression: "format!(\"{}\\n{}\", styled(&b), snapshot(b.clone()))"
 "    Ctrl+F / Ctrl+N / Ctrl+B  Find / next / previous match                      "
 "    Ctrl+L                    Open the link under the cursor in the browser     "
 "    Ctrl+T / Ctrl+O           Typewriter / Focus mode                           "
+"    Ctrl+E                    Preview the rendered document                     "
 "    Ctrl+P                    Settings                                          "
 "    Ctrl+G                    This list of keys                                 "
-"                                                                                "
 "                                                                                "
 "                                                                                "
 "                                                                                "

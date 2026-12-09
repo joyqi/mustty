@@ -19,17 +19,20 @@ use crate::help::{self, Help};
 use crate::host::native::{FsConfigStore, FsDocStore};
 use crate::host::{self, ConfigStore, CursorStyle, DocStore, HostCaps, HostOp, Pump, WindowTitle};
 use crate::i18n::{t, t_args};
-use crate::input::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent};
+use crate::input::{
+    Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent, MouseEventKind,
+};
 use crate::io::file::{self, IoError};
 use crate::keymap::{Keymap, Mode, NormalState};
 use crate::markdown;
+use crate::preview::Preview;
 use crate::settings::{Outcome, Settings};
 use crate::status::{Prompt, StatusModel};
 use crate::text::grapheme::prev_boundary;
 use crate::text::wrap::line_text;
 use crate::view;
 use crate::view::layout::{Layout, compute_layout};
-use crate::view::mouse::{DRAG_SCROLL_INTERVAL, DragState, map_mouse};
+use crate::view::mouse::{DRAG_SCROLL_INTERVAL, DragState, WHEEL_ROWS, map_mouse};
 use crate::view::screen::ScreenMap;
 use crate::view::viewport::Viewport;
 
@@ -70,6 +73,9 @@ pub struct App {
     pub(crate) settings: Option<Settings>,
     /// Help panel (Ctrl+G, or `?` in vim Normal mode); also swallows every key
     pub(crate) help: Option<Help>,
+    /// Preview (Ctrl+E): the document rendered, read-only, in place of the editor; swallows every
+    /// key. Nothing in the editor changes while it is open
+    pub(crate) preview: Option<Preview>,
     /// Find: the bar (a second status-line input next to the save prompt), the accepted query
     /// and the highlight
     pub(crate) find: Find,
@@ -161,6 +167,7 @@ impl App {
             caps,
             settings: None,
             help: None,
+            preview: None,
             find: Find::default(),
             mouse_capture: None,
             drag: None,
@@ -353,6 +360,7 @@ impl App {
         };
         self.settings = None;
         self.help = None;
+        self.preview = None;
         self.find = Find::default();
         self.drag = None;
         self.screen = None;
@@ -466,6 +474,10 @@ impl App {
                 return;
             }
             Event::Mouse(m) => {
+                if self.preview.is_some() {
+                    self.preview_wheel(m.kind);
+                    return;
+                }
                 // Panels don't hit-test clicks
                 if self.config.mouse && self.settings.is_none() && self.help.is_none() {
                     self.on_mouse(m, now);
@@ -480,6 +492,7 @@ impl App {
             [
                 self.settings.is_some(),
                 self.help.is_some(),
+                self.preview.is_some(),
                 self.status.prompt.is_some(),
                 self.find.bar.is_some()
             ]
@@ -491,6 +504,12 @@ impl App {
         if self.help.is_some() {
             if let Event::Key(key) = ev {
                 self.help_key(key, now);
+            }
+            return;
+        }
+        if self.preview.is_some() {
+            if let Event::Key(key) = ev {
+                self.preview_key(key, now);
             }
             return;
         }
@@ -622,6 +641,15 @@ impl App {
             }
             Action::OpenSettings => self.settings = Some(Settings::open(&self.config)),
             Action::OpenHelp => self.help = Some(Help::default()),
+            Action::OpenPreview => {
+                let doc = self.editor.doc();
+                self.preview = Some(Preview::open(
+                    &doc.body().to_string(),
+                    self.layout().body.width,
+                    &self.config,
+                    self.viewport.top.line,
+                ));
+            }
             Action::OpenLink => self.open_link(),
             Action::Paste(s) if self.find.bar.is_some() => {
                 self.find.paste(&s);
@@ -660,6 +688,40 @@ impl App {
                 self.help = None;
                 self.dispatch(Action::Quit, now);
             }
+        }
+    }
+
+    fn preview_key(&mut self, key: KeyEvent, now: Instant) {
+        let visible = self.layout().body.height.max(1) as usize;
+        let Some(preview) = &mut self.preview else {
+            return;
+        };
+        match preview.handle_key(&key, visible) {
+            help::Outcome::Ignored => {}
+            help::Outcome::Scrolled => self.needs_redraw = true,
+            help::Outcome::Close => {
+                self.preview = None;
+                self.needs_redraw = true;
+            }
+            help::Outcome::Quit => {
+                self.preview = None;
+                self.dispatch(Action::Quit, now);
+            }
+        }
+    }
+
+    /// The wheel scrolls the preview; it has nothing to click.
+    fn preview_wheel(&mut self, kind: MouseEventKind) {
+        let visible = self.layout().body.height.max(1) as usize;
+        let delta = match kind {
+            MouseEventKind::ScrollUp => -WHEEL_ROWS,
+            MouseEventKind::ScrollDown => WHEEL_ROWS,
+            _ => return,
+        };
+        if let Some(preview) = &mut self.preview
+            && preview.scroll_by(delta as isize, visible)
+        {
+            self.needs_redraw = true;
         }
     }
 
@@ -3253,6 +3315,78 @@ mod tests {
         app.handle(ctrl('s'));
         app.handle(ctrl('g'));
         assert!(app.help.is_none() && app.status.prompt.is_some());
+    }
+
+    #[test]
+    fn preview_round_trip_changes_nothing() {
+        let text: String = (0..80).map(|i| format!("para {i}\n\n")).collect();
+        let mut app = mouse_app(&text, true);
+        let now = Instant::now();
+        for _ in 0..30 {
+            rendered(&mut app, press(KeyCode::Down), now);
+        }
+        rendered(&mut app, press(KeyCode::Right), now);
+        rendered(&mut app, press(KeyCode::Char('x')), now);
+        rendered(
+            &mut app,
+            Event::Key(KeyEvent::new(KeyCode::Right, KeyModifiers::SHIFT)),
+            now,
+        );
+        let state = |app: &App| {
+            let doc = app.editor.doc();
+            (
+                app.editor.cursor,
+                app.viewport.top,
+                app.viewport.top_padding,
+                doc.revision(),
+                app.editor.is_dirty(),
+                doc.body().to_string(),
+            )
+        };
+        let before = state(&app);
+        rendered(&mut app, ctrl('e'), now);
+        let preview = app.preview.as_ref().expect("Ctrl+E opens the preview");
+        assert_eq!(
+            preview.rows[preview.scroll].line, app.viewport.top.line,
+            "it opens at the editor's top line"
+        );
+        // Everything inside is swallowed or scrolls the preview
+        for ev in [
+            press(KeyCode::Char('j')),
+            press(KeyCode::PageDown),
+            press(KeyCode::Char('x')),
+            press(KeyCode::Enter),
+            ctrl('z'),
+            ctrl('s'),
+            ctrl('g'),
+            Event::Paste("pasted".into()),
+            mouse(MouseEventKind::ScrollDown, 10, 10),
+            mouse(MouseEventKind::Down(MouseButton::Left), 10, 10),
+        ] {
+            rendered(&mut app, ev, now);
+        }
+        let preview = app.preview.as_ref().unwrap();
+        assert!(preview.scroll > 0);
+        assert!(app.help.is_none() && app.status.prompt.is_none());
+        rendered(&mut app, ctrl('e'), now);
+        assert!(app.preview.is_none(), "Ctrl+E again closes it");
+        assert_eq!(state(&app), before);
+        // Esc closes too
+        rendered(&mut app, ctrl('e'), now);
+        rendered(&mut app, press(KeyCode::Esc), now);
+        assert!(app.preview.is_none());
+        assert_eq!(state(&app), before);
+    }
+
+    #[test]
+    fn ctrl_q_in_preview_closes_then_quits() {
+        let mut app = App::new(lf_doc("x"), Size::new(80, 24), false);
+        typed(&mut app, "y");
+        app.handle(ctrl('e'));
+        app.handle(ctrl('q'));
+        assert!(app.preview.is_none() && !app.should_quit);
+        app.handle(ctrl('q'));
+        assert!(app.should_quit);
     }
 
     #[test]
