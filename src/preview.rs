@@ -121,8 +121,6 @@ fn width(s: &str) -> u16 {
     graphemes(s).fold(0, |col, (_, g)| col + grapheme_width(g, col, 1))
 }
 
-/// Columns between table cells.
-const TABLE_GAP: u16 = 2;
 const BULLET: &str = "• ";
 const QUOTE: &str = "│ ";
 
@@ -634,8 +632,10 @@ impl Builder {
         self.push_row(fit(spans_of(&chars, &styles), avail), line);
     }
 
-    /// Bold header, a rule between rows, two spaces between columns, no vertical borders. When the
-    /// table is wider than the measure, the widest columns give way and their cells wrap.
+    /// A framed table: a box around it, bars between columns, a rule between rows, one space of
+    /// padding inside each cell and a bold header. When the table is wider than the measure, the
+    /// widest columns give way and their cells wrap. Box-drawing characters are ambiguous width,
+    /// as the `─` of a thematic break already is; they are laid out one column wide.
     fn table_rows(&mut self, t: Table) {
         let columns = t
             .rows
@@ -653,9 +653,20 @@ impl Builder {
                 natural[c] = natural[c].max(cell.width());
             }
         }
-        let gaps = TABLE_GAP * (columns as u16 - 1);
-        let widths = fit_columns(&natural, self.avail().saturating_sub(gaps));
-        let total = widths.iter().sum::<u16>() + gaps;
+        let frame = 3 * columns as u16 + 1;
+        let widths = fit_columns(&natural, self.avail().saturating_sub(frame));
+        let border = self.token(Token::Rule);
+        let rule = |[left, mid, right]: [&str; 3]| {
+            let segments: Vec<String> =
+                widths.iter().map(|&w| "─".repeat(w as usize + 2)).collect();
+            vec![Span::styled(
+                format!("{left}{}{right}", segments.join(mid)),
+                border,
+            )]
+        };
+        let first = t.rows.first().map_or(0, |(line, _)| *line);
+        let last = t.rows.last().map_or(0, |(line, _)| *line);
+        self.push_row(rule(["┌", "┬", "┐"]), first);
         let empty = Inline::default();
         for (r, (line, cells)) in t.rows.iter().enumerate() {
             let head = r < t.head;
@@ -673,11 +684,8 @@ impl Builder {
                 .collect();
             let height = wrapped.iter().map(Vec::len).max().unwrap_or(0).max(1);
             for k in 0..height {
-                let mut spans = Vec::new();
+                let mut spans = vec![Span::styled("│", border)];
                 for c in 0..columns {
-                    if c > 0 {
-                        spans.push(Span::raw(" ".repeat(TABLE_GAP as usize)));
-                    }
                     let mut cell = wrapped[c].get(k).cloned().unwrap_or_default();
                     if head {
                         for s in &mut cell {
@@ -691,17 +699,18 @@ impl Builder {
                         Some(Alignment::Center) => room / 2,
                         _ => 0,
                     };
-                    spans.push(Span::raw(" ".repeat(left as usize)));
+                    spans.push(Span::raw(" ".repeat(left as usize + 1)));
                     spans.extend(cell);
-                    spans.push(Span::raw(" ".repeat((room - left) as usize)));
+                    spans.push(Span::raw(" ".repeat((room - left) as usize + 1)));
+                    spans.push(Span::styled("│", border));
                 }
                 self.push_row(spans, *line);
             }
             if r + 1 < t.rows.len() {
-                let rule = Span::styled("─".repeat(total as usize), self.token(Token::Rule));
-                self.push_row(vec![rule], line + 1);
+                self.push_row(rule(["├", "┼", "┤"]), line + 1);
             }
         }
+        self.push_row(rule(["└", "┴", "┘"]), last);
     }
 }
 
@@ -771,33 +780,47 @@ mod tests {
     #[test]
     fn wide_tables_wrap_their_cells() {
         let src = "| a | long column |\n|---|---|\n| x | 一二三四五六七八九十 |\n";
-        let rows = layout(src, 12, &Config::default());
+        let rows = layout(src, 14, &Config::default());
         let text: Vec<String> = rows.iter().map(Row::text).collect();
         assert_eq!(
             text,
             [
-                "a  long",
-                "   column",
-                "────────────",
-                "x  一二三四",
-                "   五六七八",
-                "   九十"
+                "┌───┬────────┐",
+                "│ a │ long   │",
+                "│   │ column │",
+                "├───┼────────┤",
+                "│ x │ 一二三 │",
+                "│   │ 四五六 │",
+                "│   │ 七八九 │",
+                "│   │ 十     │",
+                "└───┴────────┘",
             ]
         );
     }
 
     #[test]
-    fn a_rule_runs_between_rows() {
+    fn a_frame_boxes_the_table() {
         let src = "| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n";
         let rows = layout(src, 12, &Config::default());
         let text: Vec<String> = rows.iter().map(Row::text).collect();
-        assert_eq!(text, ["a  b", "────", "1  2", "────", "3  4"]);
+        assert_eq!(
+            text,
+            [
+                "┌───┬───┐",
+                "│ a │ b │",
+                "├───┼───┤",
+                "│ 1 │ 2 │",
+                "├───┼───┤",
+                "│ 3 │ 4 │",
+                "└───┴───┘",
+            ]
+        );
         let lines: Vec<usize> = rows.iter().map(|r| r.line).collect();
-        assert_eq!(lines, [0, 1, 2, 3, 3]);
+        assert_eq!(lines, [0, 0, 1, 2, 3, 3, 3]);
         let head_only = layout("| a | b |\n|---|---|\n", 12, &Config::default());
         assert_eq!(
             head_only.iter().map(Row::text).collect::<Vec<_>>(),
-            ["a  b"]
+            ["┌───┬───┐", "│ a │ b │", "└───┴───┘"]
         );
     }
 

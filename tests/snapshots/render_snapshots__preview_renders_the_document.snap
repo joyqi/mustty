@@ -12,10 +12,11 @@ expression: "format!(\"{}\\n{}\", styled(&b), snapshot(b.clone()))"
 15: "    • two 二" NONE
 17: "│" DIM | "quoted" ITALIC
 19: "let" BOLD fg=Cyan | " x = 1;" NONE fg=Cyan | "// c" DIM fg=Cyan
-21: "a" BOLD | "表" BOLD | "头" BOLD
-22: "───────" DIM
-23: "  1    二" NONE
-26: "↑↓ PgUp/PgDn Home/End 滚" DIM | "动" DIM | "  Ctrl+E 编" DIM | "辑" DIM | "100%" DIM
+21: "┌───┬──────┐" DIM
+22: "│" DIM | "a" BOLD | "│" DIM | "表" BOLD | "头" BOLD | "│" DIM
+23: "├───┼──────┤" DIM
+24: "│" DIM | " 1" NONE | "│" DIM | "   二" NONE | "│" DIM
+26: "↑↓ PgUp/PgDn Home/End 滚" DIM | "动" DIM | "  Ctrl+E 编" DIM | "辑" DIM | "95%" DIM
 
 "                                                            "
 "                                                            "
@@ -38,12 +39,12 @@ expression: "format!(\"{}\\n{}\", styled(&b), snapshot(b.clone()))"
 "                                                            "
 "  let x = 1; // c                                           "
 "                                                            "
-"  a  表头                                                   " Hidden by multi-width symbols: [(6, " "), (8, " ")]
-"  ───────                                                   "
-"  1    二                                                   " Hidden by multi-width symbols: [(8, " ")]
+"  ┌───┬──────┐                                              "
+"  │ a │ 表头 │                                              " Hidden by multi-width symbols: [(9, " "), (11, " ")]
+"  ├───┼──────┤                                              "
+"  │ 1 │   二 │                                              " Hidden by multi-width symbols: [(11, " ")]
 "                                                            "
-"                                                            "
-"  ↑↓ PgUp/PgDn Home/End 滚动  Ctrl+E 编辑             100%  " Hidden by multi-width symbols: [(25, " "), (27, " "), (38, " "), (40, " ")]
+"  ↑↓ PgUp/PgDn Home/End 滚动  Ctrl+E 编辑              95%  " Hidden by multi-width symbols: [(25, " "), (27, " "), (38, " "), (40, " ")]
 "                                                            "
 "                                                            "
 "                                                            "
