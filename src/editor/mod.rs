@@ -885,6 +885,25 @@ mod tests {
         assert_eq!(ed.doc().front(), 3);
     }
 
+    /// Breaking a fence moves the title back to the top of the file in the same edit; one undo
+    /// puts the block and the title's place back
+    #[test]
+    fn breaking_a_fence_moves_the_title_and_undo_restores_it() {
+        let raw = "---\nk: v\n---\n\n# T\n\n正文\n";
+        let mut ed = editor(raw);
+        assert_eq!(ed.doc().title_text(), "T");
+        ed.cursor.set(ed.doc().body().line_to_char(2) + 3);
+        run(&mut ed, &[Action::DeleteBack]);
+        assert_eq!(ed.doc().serialize(), "# T\n\n---\nk: v\n--\n\n正文\n");
+        run(&mut ed, &[Action::Undo]);
+        assert_eq!(ed.doc().serialize(), raw);
+        assert!(!ed.is_dirty());
+        // Typing a title into a document with a block and no H1 puts it under the block
+        let mut ed = editor("---\nk: v\n---\n\n正文\n");
+        run(&mut ed, &[mv(Motion::DocStart), mv(Motion::Up), ins("T")]);
+        assert_eq!(ed.doc().serialize(), "---\nk: v\n---\n\n# T\n\n正文\n");
+    }
+
     #[test]
     fn title_focus_round_trip() {
         let mut ed = editor("# 标题\n\n正文");

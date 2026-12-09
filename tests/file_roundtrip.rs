@@ -19,6 +19,21 @@ fn crlf_bom_file_saved_unchanged_is_byte_identical() {
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 }
 
+/// BOM, CRLF, front matter and a title after it: the title is bound and saving changes nothing
+#[test]
+fn front_matter_and_title_saved_unchanged_is_byte_identical() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("a.md");
+    let original =
+        "\u{feff}---\r\ntitle: 春日\r\ntags: [a, b]\r\n---\r\n\r\n# 标题\r\n\r\n正文\r\n";
+    fs::write(&path, original).unwrap();
+    let doc = load(&path).unwrap();
+    assert_eq!(doc.title_text(), "标题");
+    assert_eq!(doc.front(), 4);
+    save(&doc, &path, true).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), original);
+}
+
 #[test]
 fn missing_file_is_new_document_and_created_on_save() {
     let dir = tempfile::tempdir().unwrap();

@@ -47,3 +47,19 @@ fn window_title_follows_the_h1_marks_unsaved_and_is_cleared_on_exit() {
         "# Spring letter!?\n\nbody\n"
     );
 }
+
+/// With front matter, the H1 after the block is the title, and saving keeps it there
+#[test]
+fn window_title_uses_the_h1_after_front_matter() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(home.path().join(".mustty.toml"), "autosave = false\n").unwrap();
+    let file = home.path().join("notes.md");
+    let raw = "---\ntitle: meta\n---\n\n# Spring letter\n\nbody\n";
+    std::fs::write(&file, raw).unwrap();
+    let mut pty = Pty::spawn(home.path(), &file);
+    pty.wait_for("\x1b]2;Spring letter\x07", 1);
+    // Ctrl+S then Ctrl+Q: the file is written back as it was
+    pty.send(b"\x13\x11");
+    assert!(pty.wait_exit(), "did not exit after Ctrl+Q");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), raw);
+}

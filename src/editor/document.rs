@@ -1,4 +1,5 @@
-//! Document model: the title (a first-line H1) is kept separate from the body.
+//! Document model: the title (a first-line H1, or the first after the front matter) is kept
+//! separate from the body.
 
 use std::borrow::Cow;
 use std::ops::Range;
@@ -52,7 +53,8 @@ impl FileMeta {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TitleField {
     Unbound,
-    /// A first line of `# text`; `sep` holds the run of newlines right after it.
+    /// A line of `# text`, first in the file or first after the front matter and its blank lines;
+    /// `sep` holds the run of newlines right after it.
     Bound {
         text: String,
         sep: String,
@@ -74,57 +76,65 @@ pub struct Document {
 impl Document {
     /// `raw` has its BOM stripped and line endings normalized to `\n` (what `io::file::decode` does);
     /// `meta.line_ending` says what `serialize` turns them back into.
+    ///
+    /// The title is the first line's H1, or with front matter the first line's after the block and
+    /// the blank lines under it. A file that opens with an H1 and then a block binds no title:
+    /// saving puts the title after a block, so that file could not be written back as it was.
     pub fn parse(raw: &str, meta: FileMeta) -> Self {
         debug_assert!(
             !raw.contains("\r\n"),
             "Document::parse takes \\n-normalized text; decode CRLF input with io::file::decode"
         );
-        let (first, rest) = raw.split_once('\n').unwrap_or((raw, ""));
-        // Don't bind an empty title: saving would drop it, breaking the byte-exact round trip
-        let title = first
-            .strip_prefix("# ")
-            .filter(|t| !t.is_empty() && !first.ends_with('#'));
-        let (title, body) = match title {
-            Some(text) => {
-                let body = rest.trim_start_matches('\n');
-                let newlines = raw.len() - first.len() - body.len();
+        let front = front_matter_lines(raw.split('\n'));
+        let at = title_at(raw, front);
+        let (title, body) = match split_title(&raw[at..]) {
+            Some((text, sep, rest)) if front > 0 || front_matter_lines(rest.split('\n')) == 0 => {
                 let title = TitleField::Bound {
                     text: text.to_owned(),
-                    sep: "\n".repeat(newlines),
+                    sep: sep.to_owned(),
                 };
-                (title, body)
+                (title, [&raw[..at], rest].concat())
             }
-            None => (TitleField::Unbound, raw),
+            _ => (TitleField::Unbound, raw.to_owned()),
         };
         Self {
             title,
-            front: front_matter_lines(body.split('\n')),
-            body: Rope::from_str(body),
+            front,
+            body: Rope::from_str(&body),
             meta,
             revision: 0,
             last_revision: 0,
         }
     }
 
-    /// BOM? + title line + sep + body, with the original line endings restored.
+    /// BOM? + body up to the title's place + title line + sep + the rest of the body, with the
+    /// original line endings restored. The title goes after the front matter and its blank lines,
+    /// or at the top without front matter.
     pub fn serialize(&self) -> String {
+        let body = self.body.to_string();
+        let at = title_at(&body, self.front);
         let mut out = String::new();
         if self.meta.has_bom {
             out.push('\u{feff}');
         }
+        out.push_str(&body[..at]);
         if let TitleField::Bound { text, sep } = &self.title
             && !text.is_empty()
         {
+            // A block whose closing line ends the file has no newline to put the title after
+            if at > 0 && !body[..at].ends_with('\n') {
+                out.push('\n');
+            }
             out.push_str("# ");
             out.push_str(text);
-            // If the file had only a title line and a body was written later, add a newline
-            out.push_str(if sep.is_empty() && self.body.len_chars() > 0 {
+            // If the file had only a title line and text was written after it later, add a newline
+            out.push_str(if sep.is_empty() && at < body.len() {
                 "\n"
             } else {
                 sep
             });
         }
-        out.push_str(&self.body.to_string());
+        out.push_str(&body[at..]);
         match self.meta.line_ending {
             LineEnding::Lf => out,
             LineEnding::CrLf => out.replace('\n', "\r\n"),
@@ -195,6 +205,31 @@ impl Document {
     }
 }
 
+/// The byte offset where the title belongs in `text`, whose first `front` lines are front matter:
+/// 0 without a block, else after the block and the empty lines under it.
+fn title_at(text: &str, front: usize) -> usize {
+    if front == 0 {
+        return 0;
+    }
+    let end = text
+        .match_indices('\n')
+        .nth(front - 1)
+        .map_or(text.len(), |(i, _)| i + 1);
+    end + text[end..].len() - text[end..].trim_start_matches('\n').len()
+}
+
+/// A first line of `# text` (not empty, not closed with `#`): the text, the run of newlines after
+/// it, and what follows. An empty title is not bound, as saving would drop it.
+fn split_title(text: &str) -> Option<(&str, &str, &str)> {
+    let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
+    let title = first
+        .strip_prefix("# ")
+        .filter(|t| !t.is_empty() && !first.ends_with('#'))?;
+    let after = rest.trim_start_matches('\n');
+    let sep = &text[first.len()..text.len() - after.len()];
+    Some((title, sep, after))
+}
+
 /// For tests: metadata with LF line endings, so no assertion depends on the platform default (CRLF
 /// on Windows). Tests use this rather than `FileMeta::new`, which `test_meta_pins_line_endings`
 /// checks; tests/support/mod.rs has the same helper for the integration tests.
@@ -242,12 +277,77 @@ mod tests {
                 TitleField::Unbound,
                 "正文\n# 不在首行\n",
             ),
+            ("", TitleField::Unbound, ""),
+            // Front matter: the first H1 after the block and its blank lines
             (
                 "---\ntitle: x\n---\n# T\n",
-                TitleField::Unbound,
-                "---\ntitle: x\n---\n# T\n",
+                bound("T", "\n"),
+                "---\ntitle: x\n---\n",
             ),
-            ("", TitleField::Unbound, ""),
+            (
+                "---\ntitle: x\n---\n\n# T\n\n正文\n",
+                bound("T", "\n\n"),
+                "---\ntitle: x\n---\n\n正文\n",
+            ),
+            (
+                "---\nk: v\n---\n\n\n\n# T\n正文",
+                bound("T", "\n"),
+                "---\nk: v\n---\n\n\n\n正文",
+            ),
+            (
+                "---\nk: v\n---\n\n# T",
+                bound("T", ""),
+                "---\nk: v\n---\n\n",
+            ),
+            (
+                "+++\ntitle = \"x\"\n+++\n\n# T\n\n正文\n",
+                bound("T", "\n\n"),
+                "+++\ntitle = \"x\"\n+++\n\n正文\n",
+            ),
+            (
+                "---\nk: v\n...\n# T\n",
+                bound("T", "\n"),
+                "---\nk: v\n...\n",
+            ),
+            // No H1 after the block
+            (
+                "---\nk: v\n---\n\n正文\n# 不在块后首行\n",
+                TitleField::Unbound,
+                "---\nk: v\n---\n\n正文\n# 不在块后首行\n",
+            ),
+            (
+                "---\nk: v\n---\n\n## 二级\n",
+                TitleField::Unbound,
+                "---\nk: v\n---\n\n## 二级\n",
+            ),
+            (
+                "---\nk: v\n---\n \n# T\n",
+                TitleField::Unbound,
+                "---\nk: v\n---\n \n# T\n",
+            ),
+            // The block ends the file, with or without a newline
+            ("---\nk: v\n---", TitleField::Unbound, "---\nk: v\n---"),
+            ("---\nk: v\n---\n", TitleField::Unbound, "---\nk: v\n---\n"),
+            // An H1 and then a block: ambiguous, the whole file is body
+            (
+                "# T\n\n---\nk: v\n---\n",
+                TitleField::Unbound,
+                "# T\n\n---\nk: v\n---\n",
+            ),
+            (
+                "# T\n+++\na = 1\n+++\n正文",
+                TitleField::Unbound,
+                "# T\n+++\na = 1\n+++\n正文",
+            ),
+            // Not front matter: an unclosed fence, or a blank second line. The H1 is not first
+            ("---\nk: v\n# T\n", TitleField::Unbound, "---\nk: v\n# T\n"),
+            (
+                "---\n\n# T\n---\n",
+                TitleField::Unbound,
+                "---\n\n# T\n---\n",
+            ),
+            // An H1 then an unclosed fence is an ordinary title
+            ("# T\n\n---\nk: v\n", bound("T", "\n\n"), "---\nk: v\n"),
         ];
         for (raw, title, body) in cases {
             let doc = parse(raw);
@@ -268,6 +368,35 @@ mod tests {
         let mut doc = parse("# 只有标题");
         doc.replace(0..0, "补上正文");
         assert_eq!(doc.serialize(), "# 只有标题\n补上正文");
+    }
+
+    /// The title's place follows the body: after the front matter while there is one, at the top
+    /// when a fence is broken, and back after the block when it is restored
+    #[test]
+    fn title_follows_the_front_matter() {
+        // No title, a block: the new title goes after the block and its blank lines
+        let mut doc = parse("---\nk: v\n---\n\n正文\n");
+        doc.set_title("T".into());
+        assert_eq!(doc.serialize(), "---\nk: v\n---\n\n# T\n\n正文\n");
+        // A block that ends the file without a newline gets one before the title
+        let mut doc = parse("---\nk: v\n---");
+        doc.set_title("T".into());
+        assert_eq!(doc.serialize(), "---\nk: v\n---\n# T\n\n");
+        assert_eq!(parse(&doc.serialize()).title, bound("T", "\n\n"));
+        // A block typed above a bound title: the title moves under it
+        let mut doc = parse("# T\n\n正文\n");
+        doc.replace(0..0, "---\nk: v\n---\n\n");
+        assert_eq!(doc.front(), 3);
+        assert_eq!(doc.serialize(), "---\nk: v\n---\n\n# T\n\n正文\n");
+        // Breaking the closing fence puts the title back on top; restoring it moves it back
+        let raw = "---\nk: v\n---\n\n# T\n\n正文\n";
+        let mut doc = parse(raw);
+        let fence = doc.body().line_to_char(2);
+        doc.replace(fence..fence + 1, "");
+        assert_eq!(doc.front(), 0);
+        assert_eq!(doc.serialize(), "# T\n\n---\nk: v\n--\n\n正文\n");
+        doc.replace(fence..fence, "-");
+        assert_eq!(doc.serialize(), raw);
     }
 
     #[test]
@@ -357,6 +486,30 @@ mod tests {
         assert_eq!(doc.serialize(), want);
     }
 
+    /// Files made of fences, key lines, blank lines, H1s and prose: parse then serialize gives the
+    /// same bytes, and text shows as front matter exactly when it is saved at byte 0
+    #[test]
+    fn front_matter_round_trip() {
+        use proptest::prelude::*;
+        let line = prop::sample::select(vec![
+            "---", "+++", "...", "--- ", "----", "k: v", "a = 1", "", " ", "# T", "# ", "# x #",
+            "## h", "正文", "- a",
+        ]);
+        let file = (prop::collection::vec(line, 0..10), any::<bool>()).prop_map(|(lines, nl)| {
+            let mut s = lines.join("\n");
+            if nl {
+                s.push('\n');
+            }
+            s
+        });
+        proptest!(|(raw in file)| {
+            let doc = parse(&raw);
+            prop_assert_eq!(&doc.serialize(), &raw);
+            // The body's block is the file's: same lines, at byte 0
+            prop_assert_eq!(doc.front(), front_matter_lines(raw.split('\n')));
+        });
+    }
+
     #[test]
     fn crlf_and_bom_restored() {
         let meta = FileMeta {
@@ -365,7 +518,13 @@ mod tests {
             has_bom: true,
             stamp: None,
         };
-        let doc = Document::parse("# T\n\na\nb", meta);
+        let doc = Document::parse("# T\n\na\nb", meta.clone());
         assert_eq!(doc.serialize(), "\u{feff}# T\r\n\r\na\r\nb");
+        let doc = Document::parse("---\nk: v\n---\n\n# T\n\na", meta);
+        assert_eq!(doc.title_text(), "T");
+        assert_eq!(
+            doc.serialize(),
+            "\u{feff}---\r\nk: v\r\n---\r\n\r\n# T\r\n\r\na"
+        );
     }
 }
